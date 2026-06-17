@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="LinguaCard" />
+<meta name="theme-color" content="#f7f4ec" />
+<title>LinguaCard</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  :root{
+    --ink:#1b2a2f; --paper:#f7f4ec; --card:#fffdf8; --line:#dfd8c8;
+    --accent:#e0633e; --accent2:#2f6f6a; --muted:#7c8a86; --good:#2f8f63; --bad:#c0492f;
+    --serif:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--sans);}
+  body{padding-bottom:env(safe-area-inset-bottom);}
+  button{font-family:var(--sans);cursor:pointer;border:none;background:none;color:inherit;}
+  input,textarea{font-family:var(--sans);}
+  .app{max-width:620px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;}
+  header{padding:calc(18px + env(safe-area-inset-top)) 20px 12px;}
+  .eyebrow{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);}
+  h1{font-family:var(--serif);font-size:30px;margin:2px 0 0;font-weight:600;}
+  .count{font-size:13px;color:var(--muted);}
+  main{flex:1;padding:18px 20px 90px;}
+  /* tab bar */
+  nav{position:fixed;bottom:0;left:0;right:0;background:rgba(247,244,236,.94);
+      backdrop-filter:blur(10px);border-top:1px solid var(--line);
+      display:flex;justify-content:space-around;
+      padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:20;}
+  nav button{display:flex;flex-direction:column;align-items:center;gap:3px;
+      font-size:11px;color:var(--muted);padding:4px 14px;border-radius:10px;}
+  nav button.active{color:var(--accent);}
+  nav svg{width:22px;height:22px;}
+  /* generic */
+  .lead{font-size:14px;color:var(--muted);line-height:1.5;margin:0 0 16px;}
+  .btn{background:var(--accent);color:#fff;padding:13px 20px;border-radius:11px;
+       font-size:15px;font-weight:600;width:100%;}
+  .btn:disabled{opacity:.45;}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--line);}
+  .btn-row{display:flex;gap:10px;margin-top:18px;}
+  .center{text-align:center;}
+  .big-icon{font-size:52px;}
+  textarea{width:100%;min-height:130px;padding:14px;border-radius:12px;border:1px solid var(--line);
+    font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.6;background:#fff;color:var(--ink);resize:vertical;}
+  .card-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 22px;margin-bottom:16px;}
+  .qprompt{font-family:var(--serif);line-height:1.25;margin:12px 0 4px;}
+  input.answer{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);
+    font-family:var(--serif);font-size:20px;color:var(--ink);}
+  .pill{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:var(--accent2);
+    background:#e7f0ef;padding:2px 7px;border-radius:20px;}
+  .progress{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:12px;}
+  .progress>div{height:100%;background:var(--accent2);transition:width .3s;}
+  .row-between{display:flex;justify-content:space-between;align-items:center;}
+  .small{font-size:12px;color:var(--muted);}
+  .list-row{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);
+    border-radius:12px;padding:12px 14px;margin-bottom:8px;}
+  .seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:20px;}
+  .seg button{text-align:left;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);}
+  .seg button.on{border-color:var(--accent);background:#fdf0eb;}
+  .seg .t{font-size:13px;font-weight:600;}
+  .seg .s{font-size:11px;color:var(--muted);margin-top:2px;}
+  .group-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 10px;}
+  .spkbtn{background:transparent;color:var(--accent2);font-size:20px;padding:4px 8px;}
+  .preview-row{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0;flex-wrap:wrap;}
+  .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;
+    font-size:14px;padding:11px 18px;border-radius:30px;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90%;text-align:center;}
+  .edit-pair{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;}
+  .edit-pair input{width:100%;padding:8px 6px;border:none;border-bottom:1px solid var(--line);background:transparent;font-size:15px;color:var(--ink);}
+  .edit-pair input.term{font-weight:600;}
+  .edit-pair input:last-child{border-bottom:none;color:var(--muted);}
+  .del{color:var(--muted);font-size:13px;padding:6px 4px;}
+  select{font-size:15px;padding:8px;border-radius:8px;border:1px solid var(--line);background:#fff;width:100%;}
+  label.field{display:block;font-size:13px;color:var(--muted);margin:14px 0 4px;}
+  .hidden{display:none !important;}
+  .spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px;}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="row-between" style="align-items:flex-end;">
+      <div>
+        <div class="eyebrow">Vocabulary trainer</div>
+        <h1>LinguaCard</h1>
+      </div>
+      <div class="count" id="count">0 cards</div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <nav id="nav">
+    <button data-tab="study" class="active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 14l9-5-9-5-9 5 9 5z"/><path d="M12 14v7"/><path d="M5 11v4c0 1.5 3 3 7 3s7-1.5 7-3v-4"/></svg>
+      Study
+    </button>
+    <button data-tab="add">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.2"/><path d="M8 6l1.5-2h5L16 6"/></svg>
+      Add
+    </button>
+    <button data-tab="manage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="18" height="5" rx="1.5"/><rect x="3" y="18" width="18" height="3" rx="1.5"/></svg>
+      My Cards
+    </button>
+    <button data-tab="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+      Settings
+    </button>
+  </nav>
+</div>
+
+<!-- hidden file input drives the camera -->
+<input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" />
+
+<script>
+"use strict";
+
+// ── State & storage ──────────────────────────────────────────────
+const LS_DECK = "linguacard.deck.v1";
+const LS_LANG = "linguacard.lang.v1";
+
+let deck = load(LS_DECK, []);
+let langs = load(LS_LANG, { term: "fr-FR", trans: "en-US" });
+let tab = deck.length === 0 ? "add" : "study";
+let draft = null;        // array of {term, translation} during review
+let ocrBusy = false;
+
+function load(key, fallback){
+  try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch{ return fallback; }
+}
+function save(){
+  localStorage.setItem(LS_DECK, JSON.stringify(deck));
+  localStorage.setItem(LS_LANG, JSON.stringify(langs));
+}
+const uid = () => Math.random().toString(36).slice(2,10);
+
+function norm(s){
+  return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[.,!?¿¡;:"'`()]/g,"").replace(/\s+/g," ").trim();
+}
+function kindOf(term, trans){
+  return (term.split(/\s+/).length > 3 || trans.split(/\s+/).length > 3) ? "sentence" : "word";
+}
+
+// ── Parsing OCR / pasted text ────────────────────────────────────
+function parsePairs(text){
+  const seps = ["\t"," — "," – "," - "," = "," : "," | ","—","–"];
+  const pairs = [], leftover = [];
+  text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(line=>{
+    let done = false;
+    for(const s of seps){
+      const i = line.indexOf(s);
+      if(i > 0){
+        const a = line.slice(0,i).trim(), b = line.slice(i+s.length).trim();
+        if(a && b){ pairs.push({term:a, translation:b}); done = true; break; }
+      }
+    }
+    if(!done){
+      const m = line.match(/^(.+?)\s*[:=]\s*(.+)$/);
+      if(m){ pairs.push({term:m[1].trim(), translation:m[2].trim()}); done = true; }
+    }
+    if(!done) leftover.push(line);
+  });
+  // fallback: pair consecutive leftover lines (two-column scans)
+  for(let i=0;i+1<leftover.length;i+=2){
+    pairs.push({term:leftover[i], translation:leftover[i+1]});
+  }
+  return pairs;
+}
+
+function addPairs(pairs){
+  const seen = new Set(deck.map(c=>norm(c.term)+"→"+norm(c.translation)));
+  let added=0, skipped=0;
+  pairs.forEach(p=>{
+    const t=(p.term||"").trim(), tr=(p.translation||"").trim();
+    if(!t||!tr) return;
+    const k = norm(t)+"→"+norm(tr);
+    if(seen.has(k)){ skipped++; return; }
+    seen.add(k);
+    deck.push({id:uid(), term:t, translation:tr, kind:kindOf(t,tr), seen:0, correct:0});
+    added++;
+  });
+  if(added) save();
+  return {added, skipped};
+}
+
+// ── Speech ───────────────────────────────────────────────────────
+function speak(text, lang){
+  if(!("speechSynthesis" in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang; u.rate = .9;
+  const v = speechSynthesis.getVoices().find(v=>v.lang===lang)
+         || speechSynthesis.getVoices().find(v=>v.lang.startsWith(lang.slice(0,2)));
+  if(v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+if("speechSynthesis" in window){ speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = ()=>{}; }
+
+// ── Toast ────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg){
+  let el = document.querySelector(".toast");
+  if(!el){ el = document.createElement("div"); el.className="toast"; document.body.appendChild(el); }
+  el.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.remove(), 2600);
+}
+
+// ── Render dispatch ──────────────────────────────────────────────
+const main = document.getElementById("main");
+function setCount(){ document.getElementById("count").textContent = deck.length + " card" + (deck.length!==1?"s":""); }
+
+function render(){
+  setCount();
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b.dataset.tab===tab));
+  if(tab==="study") renderStudy();
+  else if(tab==="add") renderAdd();
+  else if(tab==="manage") renderManage();
+  else renderSettings();
+}
+document.querySelectorAll("#nav button").forEach(b=>{
+  b.addEventListener("click", ()=>{ tab=b.dataset.tab; if(tab!=="study") study=null; render(); });
+});
+
+// ── ADD ──────────────────────────────────────────────────────────
+function renderAdd(){
+  if(ocrBusy){
+    main.innerHTML = `<div class="center" style="padding-top:50px;">
+      <div class="spinner"></div>
+      <p class="lead" style="margin-top:18px;">Reading the page… this can take a few seconds.</p></div>`;
+    return;
+  }
+  if(draft){ renderReview(); return; }
+  main.innerHTML = `
+    <div class="center" style="padding-top:30px;">
+      <div class="big-icon">📷</div>
+      <p style="font-size:19px;margin:14px 0 6px;">Add words from a photo</p>
+      <p class="lead">Take a picture of your vocabulary list. The words are read on your device, and you can fix anything before saving.</p>
+      <button class="btn" id="scanBtn">Take a photo</button>
+      <button class="btn btn-ghost" id="pasteBtn" style="margin-top:10px;">Type or paste instead</button>
+    </div>`;
+  document.getElementById("scanBtn").onclick = ()=>document.getElementById("cameraInput").click();
+  document.getElementById("pasteBtn").onclick = renderPaste;
+}
+
+function renderPaste(){
+  main.innerHTML = `
+    <p class="lead">One pair per line. Put the word first, then its translation.</p>
+    <textarea id="pasteArea" placeholder="Bonjour - Hello&#10;Merci - Thank you&#10;Comment ça va ? - How are you?"></textarea>
+    <p class="small" style="margin:8px 2px 14px;">Separators: dash ( - ), colon ( : ), equals ( = ), pipe ( | ), or a tab.</p>
+    <div id="pastePreview"></div>
+    <button class="btn" id="pasteAdd" disabled>Review pairs</button>
+    <button class="btn btn-ghost" id="pasteBack" style="margin-top:10px;">Back to camera</button>`;
+  const area = document.getElementById("pasteArea");
+  const prev = document.getElementById("pastePreview");
+  const btn = document.getElementById("pasteAdd");
+  area.oninput = ()=>{
+    const pairs = parsePairs(area.value);
+    btn.disabled = pairs.length===0;
+    btn.textContent = pairs.length ? `Review ${pairs.length} pair${pairs.length!==1?"s":""}` : "Review pairs";
+    prev.innerHTML = pairs.length ? `<div class="card-box" style="padding:14px;">${
+      pairs.slice(0,6).map(p=>`<div class="preview-row"><b>${esc(p.term)}</b><span style="color:var(--muted)">→ ${esc(p.translation)}</span></div>`).join("")
+    }${pairs.length>6?`<div class="small">+ ${pairs.length-6} more</div>`:""}</div>` : "";
+  };
+  btn.onclick = ()=>{ draft = parsePairs(area.value); render(); };
+  document.getElementById("pasteBack").onclick = renderAdd;
+}
+
+function renderReview(){
+  main.innerHTML = `
+    <div class="row-between" style="margin-bottom:12px;">
+      <p class="group-label" style="margin:0;">${draft.length} pair${draft.length!==1?"s":""} — fix anything off</p>
+      <button class="btn" style="width:auto;padding:9px 16px;" id="saveDraft">Save</button>
+    </div>
+    <div id="pairs"></div>
+    <button class="btn btn-ghost" id="addRow" style="margin-top:6px;">+ Add a blank row</button>
+    <button class="btn btn-ghost" id="rescan" style="margin-top:10px;">Scan another photo</button>
+    <button class="btn btn-ghost" id="discard" style="margin-top:10px;color:var(--bad);">Discard all</button>`;
+  const wrap = document.getElementById("pairs");
+  function drawRows(){
+    wrap.innerHTML = draft.map((p,i)=>`
+      <div class="edit-pair">
+        <input class="term" data-i="${i}" data-f="term" value="${esc(p.term)}" placeholder="Word or phrase" />
+        <input data-i="${i}" data-f="translation" value="${esc(p.translation)}" placeholder="Translation" />
+        <button class="del" data-del="${i}">Delete row</button>
+      </div>`).join("");
+    wrap.querySelectorAll("input").forEach(inp=>{
+      inp.oninput = ()=>{ draft[+inp.dataset.i][inp.dataset.f] = inp.value; };
+    });
+    wrap.querySelectorAll("[data-del]").forEach(b=>{
+      b.onclick = ()=>{ draft.splice(+b.dataset.del,1); drawRows(); };
+    });
+  }
+  drawRows();
+  document.getElementById("addRow").onclick = ()=>{ draft.push({term:"",translation:""}); drawRows(); };
+  document.getElementById("rescan").onclick = ()=>document.getElementById("cameraInput").click();
+  document.getElementById("discard").onclick = ()=>{ draft=null; render(); };
+  document.getElementById("saveDraft").onclick = ()=>{
+    const res = addPairs(draft);
+    draft = null;
+    let m = `Added ${res.added} card${res.added!==1?"s":""}`;
+    if(res.skipped) m += `, skipped ${res.skipped} duplicate${res.skipped!==1?"s":""}`;
+    toast(m+".");
+    tab = "study"; render();
+  };
+}
+
+// camera input → OCR
+document.getElementById("cameraInput").addEventListener("change", async (e)=>{
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if(!file) return;
+  ocrBusy = true; tab="add"; render();
+  try{
+    const { data } = await Tesseract.recognize(file, "eng+fra+spa+deu+ita", {});
+    const lines = (data.lines||[]).map(l=>l.text).filter(Boolean);
+    const text = lines.length ? lines.join("\n") : (data.text||"");
+    const pairs = parsePairs(text);
+    draft = pairs.length ? pairs : [{term:"",translation:""}];
+    if(!pairs.length) toast("No pairs detected — add them by hand.");
+  }catch(err){
+    console.error(err);
+    draft = [{term:"",translation:""}];
+    toast("Couldn't read that image. Try again or type it in.");
+  }finally{
+    ocrBusy = false; render();
+  }
+});
+
+// ── STUDY ────────────────────────────────────────────────────────
+let study = null; // {cards, dir, i, right, wrong, answer, checked, perDir}
+
+function renderStudy(){
+  if(deck.length===0){
+    main.innerHTML = `<div class="center" style="padding-top:50px;">
+      <div class="big-icon">📚</div>
+      <p style="font-size:19px;margin:14px 0 6px;">No cards yet</p>
+      <p class="lead">Add some words on the Add tab, then come back to study.</p>
+      <button class="btn" onclick="document.querySelector('[data-tab=add]').click()">Add words</button>
+    </div>`;
+    return;
+  }
+  if(!study){ renderSetup(); return; }
+  if(study.i >= study.cards.length){ renderResults(); return; }
+  renderQuiz();
+}
+
+let setupScope="all", setupDir="forward";
+function renderSetup(){
+  const c = {
+    all: deck.length,
+    word: deck.filter(d=>d.kind==="word").length,
+    sentence: deck.filter(d=>d.kind==="sentence").length
+  };
+  const avail = c[setupScope];
+  main.innerHTML = `
+    <p class="lead">Set up this session — pick a different mix any time.</p>
+    <p class="group-label">What to study</p>
+    <div class="seg" id="scopeSeg">
+      <button data-v="all"><div class="t">Everything</div><div class="s">${c.all}</div></button>
+      <button data-v="word"><div class="t">Words</div><div class="s">${c.word}</div></button>
+      <button data-v="sentence"><div class="t">Sentences</div><div class="s">${c.sentence}</div></button>
+    </div>
+    <p class="group-label">Direction</p>
+    <div class="seg" id="dirSeg" style="grid-template-columns:1fr;">
+      <button data-v="forward"><div class="t">Original → Translation</div><div class="s">Bonjour → Hello</div></button>
+      <button data-v="backward"><div class="t">Translation → Original</div><div class="s">Hello → Bonjour</div></button>
+      <button data-v="mixed"><div class="t">Mixed</div><div class="s">random each card</div></button>
+    </div>
+    <button class="btn" id="startBtn">Start · ${avail} card${avail!==1?"s":""}</button>`;
+  const mark = (segId, val)=> document.querySelectorAll(`#${segId} button`).forEach(b=>b.classList.toggle("on", b.dataset.v===val));
+  mark("scopeSeg", setupScope); mark("dirSeg", setupDir);
+  document.querySelectorAll("#scopeSeg button").forEach(b=>b.onclick=()=>{ setupScope=b.dataset.v; renderSetup(); });
+  document.querySelectorAll("#dirSeg button").forEach(b=>b.onclick=()=>{ setupDir=b.dataset.v; renderSetup(); });
+  document.getElementById("startBtn").disabled = avail===0;
+  document.getElementById("startBtn").onclick = ()=>{
+    let pool = deck.slice();
+    if(setupScope!=="all") pool = pool.filter(d=>d.kind===setupScope);
+    pool = pool.sort(()=>Math.random()-0.5);
+    if(!pool.length) return;
+    study = {cards:pool, dir:setupDir, i:0, right:0, wrong:0, answer:"", checked:null, perDir:{}};
+    render();
+  };
+}
+
+function isForward(card){
+  if(study.dir==="forward") return true;
+  if(study.dir==="backward") return false;
+  if(study.perDir[card.id]===undefined) study.perDir[card.id] = Math.random()<0.5;
+  return study.perDir[card.id];
+}
+
+function renderQuiz(){
+  const card = study.cards[study.i];
+  const fwd = isForward(card);
+  const prompt = fwd ? card.term : card.translation;
+  const expected = fwd ? card.translation : card.term;
+  const promptLang = fwd ? langs.term : langs.trans;
+  const expectedLang = fwd ? langs.trans : langs.term;
+  const checked = study.checked;
+  const promptSize = card.kind==="sentence" ? "23px" : "32px";
+
+  main.innerHTML = `
+    <div class="progress"><div style="width:${(study.i/study.cards.length)*100}%"></div></div>
+    <div class="row-between small" style="margin-bottom:16px;">
+      <span>${study.i+1} / ${study.cards.length}</span>
+      <span><span style="color:var(--good)">${study.right}✓</span> &nbsp; <span style="color:var(--bad)">${study.wrong}✗</span></span>
+    </div>
+    <div class="card-box">
+      <div class="small" style="color:var(--accent2);text-transform:uppercase;letter-spacing:1px;">
+        ${fwd?"Translate this":"Give the original"} · ${card.kind}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="qprompt" style="font-size:${promptSize};">${esc(prompt)}</div>
+        <button class="spkbtn" id="spkPrompt" aria-label="Pronounce">🔊</button>
+      </div>
+    </div>
+    <input class="answer" id="answer" placeholder="Type your answer"
+      value="${esc(study.answer)}" ${checked!==null?"disabled":""}
+      style="${checked!==null?`border-color:${checked?'var(--good)':'var(--bad)'};background:${checked?'#eef7f0':'#fbeeea'}`:""}" />
+    <div id="feedback" style="margin-top:14px;"></div>
+    <div class="btn-row">
+      ${checked===null
+        ? `<button class="btn" id="primary">Check</button>`
+        : `<button class="btn" id="primary">${study.i+1>=study.cards.length?"See results":"Next"}</button>`}
+      <button class="btn btn-ghost" id="endBtn" style="width:auto;">End</button>
+    </div>`;
+
+  const ansEl = document.getElementById("answer");
+  document.getElementById("spkPrompt").onclick = ()=>speak(prompt, promptLang);
+
+  if(checked!==null){
+    const fb = document.getElementById("feedback");
+    if(checked){
+      fb.innerHTML = `<span style="color:var(--good);font-weight:600;">Correct</span>`;
+    }else{
+      fb.innerHTML = `<span style="color:var(--bad);"><b>Answer:</b> ${esc(expected)}</span>
+        <button class="spkbtn" id="spkAns" aria-label="Pronounce answer">🔊</button>`;
+      document.getElementById("spkAns").onclick = ()=>speak(expected, expectedLang);
+    }
+  }else{
+    setTimeout(()=>ansEl.focus(), 50);
+    ansEl.oninput = ()=>{ study.answer = ansEl.value; };
+    ansEl.onkeydown = (e)=>{ if(e.key==="Enter"){ e.preventDefault(); doCheck(); } };
+  }
+
+  document.getElementById("primary").onclick = ()=> checked===null ? doCheck() : advance();
+  document.getElementById("endBtn").onclick = ()=>{ study=null; render(); };
+
+  function doCheck(){
+    const card = study.cards[study.i];
+    const fwd = isForward(card);
+    const expected = fwd ? card.translation : card.term;
+    const ok = norm(study.answer)===norm(expected) && study.answer.trim()!=="";
+    study.checked = ok;
+    ok ? study.right++ : study.wrong++;
+    const ref = deck.find(d=>d.id===card.id);
+    if(ref){ ref.seen++; if(ok) ref.correct++; save(); }
+    render();
+  }
+  function advance(){
+    study.answer=""; study.checked=null; study.i++;
+    render();
+  }
+}
+
+function renderResults(){
+  const total = study.right+study.wrong;
+  const pct = total? Math.round(study.right/total*100):0;
+  main.innerHTML = `
+    <div class="center" style="padding-top:30px;">
+      <div class="small" style="color:var(--accent);text-transform:uppercase;letter-spacing:2px;">Session complete</div>
+      <div style="font-family:var(--serif);font-size:60px;font-weight:600;margin:8px 0;">${pct}%</div>
+      <div class="lead">${study.right} right · ${study.wrong} to review</div>
+      <button class="btn" id="again">Study again</button>
+      <button class="btn btn-ghost" id="change" style="margin-top:10px;">Change mode</button>
+    </div>`;
+  document.getElementById("again").onclick = ()=>{
+    study.cards = study.cards.sort(()=>Math.random()-0.5);
+    study.i=0; study.right=0; study.wrong=0; study.answer=""; study.checked=null; study.perDir={};
+    render();
+  };
+  document.getElementById("change").onclick = ()=>{ study=null; render(); };
+}
+
+// ── MANAGE ───────────────────────────────────────────────────────
+function renderManage(){
+  if(deck.length===0){
+    main.innerHTML = `<div class="center" style="padding-top:50px;">
+      <div class="big-icon">🗂️</div>
+      <p style="font-size:19px;margin:14px 0 6px;">Nothing saved</p>
+      <p class="lead">Cards you add will appear here.</p></div>`;
+    return;
+  }
+  main.innerHTML = `
+    <div class="row-between" style="margin-bottom:14px;">
+      <p class="lead" style="margin:0;">${deck.length} saved · mastery shown per card</p>
+      <button class="del" id="clearAll" style="color:var(--bad);border:1px solid var(--line);border-radius:9px;padding:7px 12px;">Clear all</button>
+    </div>
+    <div id="cards"></div>`;
+  document.getElementById("cards").innerHTML = deck.map(c=>{
+    const rate = c.seen? Math.round(c.correct/c.seen*100)+"% · "+c.seen+"×" : "new";
+    return `<div class="list-row">
+      <div style="flex:1;min-width:0;">
+        <div style="font-family:var(--serif);font-size:17px;">${esc(c.term)}</div>
+        <div class="small">${esc(c.translation)}</div>
+      </div>
+      <div style="text-align:right;margin-right:8px;">
+        <span class="pill">${c.kind}</span>
+        <div class="small" style="margin-top:4px;">${rate}</div>
+      </div>
+      <button class="spkbtn" data-spk="${c.id}" aria-label="Pronounce">🔊</button>
+      <button class="del" data-del="${c.id}" aria-label="Delete" style="font-size:22px;">×</button>
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-spk]").forEach(b=>{
+    b.onclick = ()=>{ const c=deck.find(d=>d.id===b.dataset.spk); if(c) speak(c.term, langs.term); };
+  });
+  document.querySelectorAll("[data-del]").forEach(b=>{
+    b.onclick = ()=>{ deck = deck.filter(d=>d.id!==b.dataset.del); save(); render(); };
+  });
+  document.getElementById("clearAll").onclick = ()=>{
+    if(confirm("Delete every card? This can't be undone.")){ deck=[]; save(); render(); }
+  };
+}
+
+// ── SETTINGS ─────────────────────────────────────────────────────
+function renderSettings(){
+  const voices = ("speechSynthesis" in window) ? speechSynthesis.getVoices() : [];
+  const codes = [...new Set(voices.map(v=>v.lang))].sort();
+  const opts = (sel)=> codes.length
+    ? codes.map(c=>`<option value="${c}" ${c===sel?"selected":""}>${langName(c)} (${c})</option>`).join("")
+    : `<option value="${sel}">${langName(sel)} (${sel})</option>`;
+  main.innerHTML = `
+    <p class="group-label">Pronunciation languages</p>
+    <label class="field">Original (the word side)</label>
+    <select id="termLang">${opts(langs.term)}</select>
+    <label class="field">Translation</label>
+    <select id="transLang">${opts(langs.trans)}</select>
+    <button class="btn btn-ghost" id="testVoice" style="margin-top:18px;">▶ Play sample (“Bonjour”)</button>
+    <p class="small" style="margin-top:24px;line-height:1.5;">
+      Voices come from your device. To add more, open iOS Settings ▸ Accessibility ▸ Spoken Content ▸ Voices.
+      Everything in LinguaCard stays on your device — nothing is uploaded.
+    </p>`;
+  document.getElementById("termLang").onchange = (e)=>{ langs.term=e.target.value; save(); };
+  document.getElementById("transLang").onchange = (e)=>{ langs.trans=e.target.value; save(); };
+  document.getElementById("testVoice").onclick = ()=> speak("Bonjour", langs.term);
+}
+
+// ── helpers ──────────────────────────────────────────────────────
+function esc(s){ return (s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function langName(code){
+  try{ return new Intl.DisplayNames([navigator.language||"en"], {type:"language"}).of(code.split("-")[0]) || code; }
+  catch{ return code; }
+}
+
+render();
+</script>
+</body>
+</html>
